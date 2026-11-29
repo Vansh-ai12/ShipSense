@@ -2,18 +2,19 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Header, status
 from fastapi.security import OAuth2PasswordBearer
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerifyMismatchError
-from db.models import RefreshToken,  User
+from services.generator import hash_api_key
+from db.models import Client,   User
 from db.engine import get_session
 from dotenv import load_dotenv
 from db.models import Role
 
 import hashlib
 
-from sqlmodel import Session
+from sqlmodel import Session , select
 
 load_dotenv()   
 SECRET_KEY = os.getenv("JWT_SECRET")
@@ -85,26 +86,29 @@ def require_roles(*allowed: Role):
     return checker
 
 
-def create_refresh_token(user_id: str , session:Session ) -> str:
-    now = datetime.now(timezone.utc)
-    payload = {
-        "sub": str(user_id),
-        "iat": now,
-        "exp": now + timedelta(days=REFRESH_TOKEN_DAYS),
-    }
-    token = jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
 
-    expires_at = now + timedelta(days=REFRESH_TOKEN_DAYS)
+def get_current_client(
+    api_key: str = Header(..., alias="X-API-Key"),
+    session: Session = Depends(get_session)
+):
+    key_hash = hash_api_key(api_key)
 
-    refresh_token = RefreshToken(
-        user_id=user_id,
-        token_hash=hash_refresh_token(token),
-        expires_at=expires_at,
-    )
-    try:
-        session.add(refresh_token)
-        session.commit()
-    except Exception as e:
-        session.rollback()
-        raise HTTPException(status_code=500, detail="Failed to create refresh token")
-    return token
+    client = session.exec(
+        select(Client).where(
+            Client.api_key_hash == key_hash
+        )
+    ).first()
+
+    if not client:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid API key"
+        )
+
+    if not client.is_active:
+        raise HTTPException(
+            status_code=403,
+            detail="Client account is inactive"
+        )
+
+    return client

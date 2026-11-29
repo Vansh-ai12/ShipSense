@@ -1,10 +1,9 @@
 from fastapi import FastAPI
-from api.auth import router as auth_router
 from contextlib import asynccontextmanager
-from api.agents import router as agent_router
-from api.ship import router as ship_router
-
-
+from app.api.auth import router as auth_router
+from app.api.agents import router as agent_router
+from app.api.ship import router as ship_router
+from app.api.pickup import router as pickup_router
 
 import db.models
 
@@ -21,7 +20,9 @@ app.include_router(auth_router, prefix="/auth", tags=["auth"])
 
 app.include_router(ship_router, prefix="/ships", tags=["ships"])
 
-app.include_router(agent_router , prefix="/agent_ping", tags=["agent_ping"])
+app.include_router(agent_router, tags=["agents"])
+
+app.include_router(pickup_router, tags=["pickup"])
 
 @app.get("/healthz")
 def healthz():

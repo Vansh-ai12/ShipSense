@@ -5,13 +5,12 @@ from sqlmodel import Session, select
 from db.engine import get_session
 from db.schema import UserCreate , UserLogin , UserResponse
 
-from db.models import Role , User , RefreshToken
+from db.models import Role , User
 
-from db.schema import RefreshRequest
 
 from services.auth import hash_refresh_token
 
-from services.auth import DUMMY_HASH, create_access_token, hash_password, verify_password , get_current_user , create_refresh_token
+from services.auth import hash_password, verify_password , get_current_user
 
 from datetime import datetime, timezone
 
@@ -56,16 +55,3 @@ def login(
         "token_type": "bearer"
     }
 
-
-admin = User(
-    name="ShipSense Admin",
-    email="admin@shipsense.com",
-    password=hash_password("your-strong-password"),
-    role=Role.ADMIN,
-    is_active=True
-)
-
-session = get_session()
-
-session.add(admin)
-session.commit()

@@ -111,6 +111,7 @@ class User(SQLModel, table = True):
     name:str
     email:str = Field(unique=True)
     password:str
+    is_active: bool = Field(default=True)
     role: Role = Field(
             default=Role.ADMIN,
             sa_column=Column(
@@ -139,19 +140,7 @@ class Order(SQLModel, table = True):
     index=True
 )
     has_cancelled:bool = Field(default=False)
-    delivery_status: DeliveryStatus = Field(
-    default=DeliveryStatus.ORDER_RECEIVED,
-        sa_column=Column(
-            SAEnum(
-                DeliveryStatus,
-                native_enum=False,
-                length=30,
-                values_callable=lambda e: [m.value for m in e],
-            ),
-            nullable=False,
-            index=True,
-        ),
-    )
+  
     client: "Client" = Relationship(
             back_populates="orders"
         )
