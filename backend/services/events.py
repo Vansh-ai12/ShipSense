@@ -23,6 +23,8 @@ class EventType(str, Enum):
     DELIVERED = "Delivered"
     OFFER_DECLINED = "OfferDeclined"
     OFFER_EXPIRED = "OfferExpired"
+    IN_TRANSIT = "InTransit"
+    OUT_FOR_DELIVERY = "OutForDelivery"
 
 
 class EventEnvelope(BaseModel):

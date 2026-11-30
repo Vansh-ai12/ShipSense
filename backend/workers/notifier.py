@@ -18,6 +18,8 @@ HANDLERS = {
     EventType.DELIVERY_FAILED: notify_client,
     EventType.SHIPMENT_ON_HOLD: notify_client,
     EventType.DELIVERED: notify_client,
+    EventType.IN_TRANSIT: notify_client,
+    EventType.OUT_FOR_DELIVERY: notify_client,
 }
 
 

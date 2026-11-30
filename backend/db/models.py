@@ -269,6 +269,10 @@ class Shipment(SQLModel, table=True):
     recipient_name: Optional[str] = None
     recipient_phone: Optional[str] = None
 
+    delivery_code_hash: Optional[str] = None
+    code_attempts: int = Field(default=3)
+    delivery_attempts: int = Field(default=0)
+
     created_at: datetime = ts_field()
     updated_at: datetime = ts_field()
 
