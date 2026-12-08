@@ -1,12 +1,11 @@
-from pydantic import BaseModel, ConfigDict , Field
-
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
-from datetime import datetime
+from pydantic import BaseModel, ConfigDict, Field
 
-from typing import Optional ,Annotated , Literal
+from db.models import DeliveryStatus, FailureReason
 
-from db.models import DeliveryStatus
 
 class Location(BaseModel):
     address: str
@@ -17,23 +16,40 @@ class UserCreate(BaseModel):
     name: str
     email: str
     password: str
-    role: Optional[str] = "user" 
+    role: str | None = "user"
 
 
 class UserLogin(BaseModel):
     email: str
     password: str
-    role: Optional[str] = "user"  
+    role: str | None = "user"
+
+
+class AgentLogin(BaseModel):
+    phone: str = Field(pattern=r"^\+?[1-9]\d{7,14}$")
+    password: str
+
+
+class AgentPing(BaseModel):
+    lat: float = Field(ge=-90, le=90)
+    lng: float = Field(ge=-180, le=180)
+
+
+class DeliveryCode(BaseModel):
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class FailureIn(BaseModel):
+    reason: FailureReason
 
 
 class UserResponse(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
     id: str
     name: str
     email: str
     role: str
-
-    class Config:
-        orm_mode = True
 
 
 
@@ -46,8 +62,8 @@ class ShipmentEventIn(BaseModel):
     delivery_address: Location
     order_price: float
     order_quantity: int
-    recipient_name: Optional[str] = None
-    recipient_phone: Optional[str] = None
+    recipient_name: str | None = None
+    recipient_phone: str | None = Field(default=None, pattern=r"^\+?[1-9]\d{7,14}$")
 
 
 class ShipmentEventOut(BaseModel):
@@ -72,10 +88,10 @@ class ClientOut(BaseModel):
 
     id: UUID
     client_name: str
-    api_key_prefix: str        
+    api_key_prefix: str
     is_active: bool
     created_at: datetime
-   
+
 
 
 class OrderOut(BaseModel):

@@ -1,12 +1,14 @@
-from sqlmodel import Relationship, SQLModel, Field
-from uuid import uuid4 , UUID
+import os
+from datetime import UTC, datetime, timedelta
 from enum import Enum
-from sqlalchemy import Column, Enum as SAEnum , DateTime
-from datetime import datetime,timezone
 from typing import Optional
+from uuid import UUID, uuid4
 
-from sqlalchemy import Index, UniqueConstraint, text
+from sqlalchemy import Column, DateTime, Index, UniqueConstraint, text
+from sqlalchemy import Enum as SAEnum
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlmodel import Field, Relationship, SQLModel
+
 
 class DeliveryStatus(str, Enum):
     ORDER_RECEIVED = "order_received"
@@ -23,6 +25,7 @@ class DeliveryStatus(str, Enum):
     PICKUP_PENDING = "pickup_pending"
     AGENT_ASSIGNED = "agent_assigned"
     RETURNING = "returning"
+    RETURN_INITIATED = "return_initiated"
     ON_HOLD = "on_hold"
 
 
@@ -32,6 +35,7 @@ class CarrierType(str, Enum):
 
 class Role(str, Enum):
     ADMIN = "admin"
+    DELIVERY_AGENT = "delivery_agent"
 
 
 
@@ -44,7 +48,7 @@ class AgentStatus(str, Enum):
 
 
 def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 def ts_field():
     return Field(default_factory=utc_now, sa_type=DateTime(timezone=True))
@@ -54,8 +58,36 @@ class AssignmentStatus(str, Enum):
     ACCEPTED = "accepted"
     DECLINED = "declined"
     TIMED_OUT = "timed_out"
+    EXPIRED = "expired"
     RELEASED = "released"
     COMPLETED = "completed"
+
+
+class ExceptionType(str, Enum):
+    PICKUP_FAILURE = "PICKUP_FAILURE"
+    DELIVERY_FAILURE = "DELIVERY_FAILURE"
+    NO_AGENT_IN_RANGE = "NO_AGENT_IN_RANGE"
+    STALLED = "STALLED"
+    AGENT_UNREACHABLE = "AGENT_UNREACHABLE"
+
+
+class ExceptionSeverity(str, Enum):
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class ExceptionStatus(str, Enum):
+    OPEN = "open"
+    RESOLVED = "resolved"
+
+
+class FailureReason(str, Enum):
+    CUSTOMER_UNAVAILABLE = "customer_unavailable"
+    ADDRESS_ISSUE = "address_issue"
+    VEHICLE_ISSUE = "vehicle_issue"
+    PARCEL_DAMAGED = "parcel_damaged"
+    OTHER = "other"
 
 
 class ShipmentAssignment(SQLModel, table=True):
@@ -76,7 +108,11 @@ class ShipmentAssignment(SQLModel, table=True):
         ),
     )
     offered_at: datetime = ts_field()
-    responded_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    expires_at: datetime = Field(
+        default_factory=lambda: utc_now() + timedelta(seconds=int(os.getenv("OFFER_TIMEOUT_SECONDS", "60"))),
+        sa_type=DateTime(timezone=True),
+    )
+    responded_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
 class Client(SQLModel, table=True):
     id: UUID = Field(
@@ -92,6 +128,8 @@ class Client(SQLModel, table=True):
     api_key_hash: str = Field(unique=True, index=True)
 
     api_key_prefix: str
+    webhook_url: str | None = None
+    webhook_secret: str | None = None
 
     is_active: bool = Field(default=True)
 
@@ -165,9 +203,10 @@ class OutboxEvent(SQLModel, table=True):
     key: str
     payload: dict = Field(sa_column=Column(JSONB, nullable=False))
     attempts: int = Field(default=0)
-    last_error: Optional[str] = None
+    last_error: str | None = None
     next_attempt_at: datetime = ts_field()
-    published_at: Optional[datetime] = Field(default=None, sa_type=DateTime(timezone=True))
+    published_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    dead_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     created_at: datetime = ts_field()
 
 
@@ -188,9 +227,9 @@ class Track(SQLModel, table=True):
             nullable=False,
         )
     )
-    location: Optional[str] = None
-    note: Optional[str] = None
-    agent_id: Optional[UUID] = Field(default=None, foreign_key="deliveryagent.id")
+    location: str | None = None
+    note: str | None = None
+    agent_id: UUID | None = Field(default=None, foreign_key="deliveryagent.id")
     created_at: datetime = ts_field()
 
 
@@ -209,7 +248,9 @@ class DeliveryAgent(SQLModel, table = True):
         ),
     )
     name:str
-    phone:str
+    phone: str
+    password_hash: str = Field(default="")
+    is_active: bool = Field(default=True)
     availability: Optional["AgentAvailability"] = Relationship(
         back_populates="agent",
     )
@@ -256,7 +297,7 @@ class Shipment(SQLModel, table=True):
         )
     )
 
-    estimated_delivery: Optional[datetime] = None
+    estimated_delivery: datetime | None = None
 
     order: "Order" = Relationship(
         back_populates="shipment"
@@ -266,12 +307,17 @@ class Shipment(SQLModel, table=True):
         back_populates="shipment"
     )
 
-    recipient_name: Optional[str] = None
-    recipient_phone: Optional[str] = None
+    recipient_name: str | None = None
+    recipient_phone: str | None = None
 
-    delivery_code_hash: Optional[str] = None
+    delivery_code_hash: str | None = None
     code_attempts: int = Field(default=3)
     delivery_attempts: int = Field(default=0)
+    pickup_attempts: int = Field(default=0)
+    dispatch_attempts: int = Field(default=0)
+    next_dispatch_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    hold_reason: str | None = None
+    delivery_code_expires_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
 
     created_at: datetime = ts_field()
     updated_at: datetime = ts_field()
@@ -293,6 +339,8 @@ class AgentAvailability(SQLModel, table=True):
         default=None,
         foreign_key="shipment.id"
     )
+    latitude: float | None = None
+    longitude: float | None = None
 
     agent: DeliveryAgent = Relationship(
         back_populates="availability"
@@ -306,3 +354,38 @@ class ProcessedEvent(SQLModel, table=True):
     event_id: UUID = Field(primary_key=True)
     consumer: str = Field(primary_key=True)
     created_at: datetime = ts_field()
+
+
+class ShipmentException(SQLModel, table=True):
+    __tablename__ = "shipment_exceptions"
+    __table_args__ = (
+        Index("uq_open_shipment_exception_type", "shipment_id", "type", unique=True,
+              postgresql_where=text("status = 'open'")),
+    )
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    shipment_id: UUID = Field(foreign_key="shipment.id", index=True)
+    type: ExceptionType = Field(sa_column=Column(SAEnum(ExceptionType, native_enum=False, length=40,
+        values_callable=lambda e: [m.value for m in e]), nullable=False))
+    severity: ExceptionSeverity = Field(default=ExceptionSeverity.MEDIUM,
+        sa_column=Column(SAEnum(ExceptionSeverity, native_enum=False, length=10,
+        values_callable=lambda e: [m.value for m in e]), nullable=False))
+    status: ExceptionStatus = Field(default=ExceptionStatus.OPEN,
+        sa_column=Column(SAEnum(ExceptionStatus, native_enum=False, length=10,
+        values_callable=lambda e: [m.value for m in e]), nullable=False))
+    detected_at: datetime = ts_field()
+    details: dict = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+
+
+class Notification(SQLModel, table=True):
+    __tablename__ = "notifications"
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    event_id: UUID = Field(index=True)
+    channel: str
+    status: str = Field(default="pending", index=True)
+    attempts: int = Field(default=0)
+    last_error: str | None = None
+    payload: dict = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+    next_attempt_at: datetime = ts_field()
+    created_at: datetime = ts_field()
+    sent_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    __table_args__ = (UniqueConstraint("event_id", "channel", name="uq_notification_event_channel"),)
