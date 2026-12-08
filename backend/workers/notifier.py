@@ -1,26 +1,23 @@
 import logging
+
 from sqlmodel import Session
 
 from services.events import EventEnvelope, EventType
+from services.notifications import record_notification
 from workers.base import run_consumer
 
 logger = logging.getLogger(__name__)
 
 
 def notify_client(env: EventEnvelope, session: Session) -> None:
-    logger.info("NOTIFY client: %s for shipment %s", env.event_type, env.shipment_id)
+    record_notification(session, env.event_id, "client_webhook", {
+        "event_id": str(env.event_id), "event_type": env.event_type.value,
+        "shipment_id": str(env.shipment_id), "occurred_at": env.occurred_at.isoformat(),
+        "data": env.data,
+    })
 
 
-HANDLERS = {
-    EventType.AGENT_ASSIGNED: notify_client,
-    EventType.NO_AGENT_AVAILABLE: notify_client,
-    EventType.PARCEL_PICKED_UP: notify_client,
-    EventType.DELIVERY_FAILED: notify_client,
-    EventType.SHIPMENT_ON_HOLD: notify_client,
-    EventType.DELIVERED: notify_client,
-    EventType.IN_TRANSIT: notify_client,
-    EventType.OUT_FOR_DELIVERY: notify_client,
-}
+HANDLERS = {event_type: notify_client for event_type in EventType}
 
 
 def main():

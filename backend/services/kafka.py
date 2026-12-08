@@ -14,6 +14,9 @@ def _get_producer() -> KafkaProducer:
         acks="all",
         retries=3,
         max_in_flight_requests_per_connection=1,   
+        request_timeout_ms=int(os.getenv("KAFKA_REQUEST_TIMEOUT_MS", "5000")),
+        api_version_auto_timeout_ms=int(os.getenv("KAFKA_CONNECT_TIMEOUT_MS", "5000")),
+        max_block_ms=int(os.getenv("KAFKA_SEND_BLOCK_TIMEOUT_MS", "5000")),
         key_serializer=lambda k: k.encode("utf-8"),
         value_serializer=lambda v: json.dumps(v, default=str).encode("utf-8"),  
     )

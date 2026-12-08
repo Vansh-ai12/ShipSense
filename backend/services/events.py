@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import Enum
 from typing import Any
 from uuid import UUID, uuid4
@@ -25,13 +25,20 @@ class EventType(str, Enum):
     OFFER_EXPIRED = "OfferExpired"
     IN_TRANSIT = "InTransit"
     OUT_FOR_DELIVERY = "OutForDelivery"
+    DISPATCH_RETRY = "DispatchRetry"
+    SHIPMENT_CANCELLED = "ShipmentCancelled"
+    RETURN_INITIATED = "ReturnInitiated"
+    SHIPMENT_STALLED = "ShipmentStalled"
+    AGENT_UNREACHABLE = "AgentUnreachable"
+    OTP_REGENERATED = "OtpRegenerated"
+    SHIPMENT_RETURNED = "ShipmentReturned"
 
 
 class EventEnvelope(BaseModel):
     event_id: UUID
     event_type: EventType
     shipment_id: UUID
-    occurred_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    occurred_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
     version: int = 1
     data: dict[str, Any] = Field(default_factory=dict)
 

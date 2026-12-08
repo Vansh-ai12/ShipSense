@@ -1,18 +1,17 @@
 import logging
-from uuid import uuid4  , UUID
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status , Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlmodel import Session, select
 
 from db.engine import get_session
-from db.models import Client, Order, OutboxEvent, Shipment
-from db.schema import ShipmentEventIn
-from services.auth import get_current_client , require_roles
-from db.schema import ShipmentOut , ClientOut, OrderOut
-from db.models import User , Role , DeliveryStatus
+from db.models import Client, DeliveryStatus, Order, OutboxEvent, Role, Shipment, Track, User
+from db.schema import ClientOut, OrderOut, ShipmentEventIn, ShipmentOut
+from services.auth import get_current_client, require_roles
 from services.events import EventEnvelope, EventType
-from services.redis_client import redis_client as redis
+from services.rate_limit import rate_limit
+
 logger = logging.getLogger(__name__)
 router = APIRouter()
 
@@ -45,6 +44,7 @@ def _body(order: Order, shipment: Shipment, message: str) -> dict:
 def register_event(
     data: ShipmentEventIn,
     response: Response,
+    _rate_limit: None = Depends(rate_limit("RATE_LIMIT_REGISTER")),
     client: Client = Depends(get_current_client),
     session: Session = Depends(get_session),
 ):
@@ -77,6 +77,8 @@ def register_event(
         )
         session.add(shipment)
         session.flush()
+        session.add(Track(shipment_id=shipment.id, status=DeliveryStatus.ORDER_RECEIVED,
+                          note="shipment registered"))
 
         event_id = uuid4()
 

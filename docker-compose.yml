@@ -1,23 +1,31 @@
-
 services:
-
   api:
     build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+psycopg://shipsense:${POSTGRES_PASSWORD}@postgres:5432/shipsense
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP: kafka:9092
+      CELERY_BROKER_URL: redis://redis:6379/1
     ports:
       - "8000:8000"
     depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      kafka:
-        condition: service_healthy
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
 
   postgres:
     image: postgres:16
+    restart: unless-stopped
     environment:
       POSTGRES_USER: shipsense
-      POSTGRES_PASSWORD: shipsense
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: shipsense
     ports:
       - "5432:5432"
@@ -25,61 +33,132 @@ services:
       test: ["CMD-SHELL", "pg_isready -U shipsense -d shipsense"]
       interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
 
   redis:
     image: redis:7
+    restart: unless-stopped
     ports:
       - "6379:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
       timeout: 3s
-      retries: 5
-  adminer:
-    image: adminer
-    container_name: shipsense-adminer
-    restart: always
-    ports:
-      - "8080:8080"
+      retries: 10
+
   kafka:
     image: apache/kafka:latest
+    restart: unless-stopped
     ports:
       - "9094:9094"
-
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
-
       KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:9094
-
       KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:9094
-
       KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
-
       KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
-
       KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
-
       KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
-
       KAFKA_LOG_DIRS: /var/lib/kafka/data
-
       KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
       KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
-
     volumes:
       - kafka_data:/var/lib/kafka/data
-
     healthcheck:
-      test:
-        - CMD-SHELL
-        - /opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092"]
       interval: 10s
       timeout: 10s
       retries: 10
       start_period: 20s
+
+  outbox-relay:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: &backend_env
+      DATABASE_URL: postgresql+psycopg://shipsense:${POSTGRES_PASSWORD}@postgres:5432/shipsense
+      REDIS_URL: redis://redis:6379/0
+      KAFKA_BOOTSTRAP: kafka:9092
+      CELERY_BROKER_URL: redis://redis:6379/1
+    command: ["python", "-m", "workers.outbox_relay"]
+    depends_on:
+      api: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  dispatcher:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend_env
+    command: ["python", "-m", "workers.dispatcher"]
+    depends_on:
+      api: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  notifier:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend_env
+    command: ["python", "-m", "workers.notifier"]
+    depends_on:
+      api: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  celery-worker:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend_env
+    command: ["python", "-m", "workers.celery_worker"]
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A workers.celery_app:app inspect ping -d celery@$HOSTNAME | grep -q pong"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  celery-beat:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend_env
+    command: ["python", "-m", "workers.celery_beat"]
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  adminer:
+    image: adminer
+    profiles: ["dev"]
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
 
 volumes:
   kafka_data:

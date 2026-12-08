@@ -8,3 +8,4 @@
 - Celery uses Redis as broker/result backend. Beat schedules database sweepers; task handlers are safe to re-run.
 - Alembic history is forward-only. Downgrades that would discard newly collected exception, notification, retry, or outbox data raise an error; roll back application code against the additive schema instead.
 - Mypy suppresses dynamic SQLModel/SQLAlchemy expression typing diagnostics (such as ORM columns appearing as Python values) and untyped third-party Kafka/Celery stubs; it still checks the remaining first-party annotations. Ruff ignores B008 for FastAPI dependency defaults and BLE001 in transaction/retry boundaries where broad catches are intentional.
+- Admin force-release only closes active assignments and frees the agent; the shipment remains ON_HOLD for an explicit retry-dispatch action. This avoids silently resuming a shipment that an operator intentionally held.
