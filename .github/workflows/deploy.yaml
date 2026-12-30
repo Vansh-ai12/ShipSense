@@ -58,8 +58,19 @@ jobs:
           name: pytest-coverage
           path: backend/coverage.xml
 
-  deploy:
+  stack:
     needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install "httpx>=0.28,<1" "PyYAML>=6,<7"
+      - run: python scripts/verify_stack.py
+
+  deploy:
+    needs: [test, stack]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:

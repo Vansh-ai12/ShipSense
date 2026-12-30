@@ -389,3 +389,24 @@ class Notification(SQLModel, table=True):
     created_at: datetime = ts_field()
     sent_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("event_id", "channel", name="uq_notification_event_channel"),)
+
+
+class AgentInvestigation(SQLModel, table=True):
+    __tablename__ = "agent_investigations"
+
+    id: UUID = Field(default_factory=uuid4, primary_key=True)
+    event_id: UUID = Field(unique=True, index=True)
+    shipment_id: UUID = Field(foreign_key="shipment.id", index=True)
+    event_type: str
+    exception_id: str | None = None
+    status: str = Field(default="pending", index=True)
+    action: str | None = None
+    reason: str | None = None
+    evidence: dict = Field(default_factory=dict, sa_column=Column(JSONB, nullable=False))
+    attempts: int = Field(default=0)
+    next_attempt_at: datetime = ts_field()
+    last_error: str | None = None
+    reviewed_by: UUID | None = Field(default=None, foreign_key="user.id")
+    reviewed_at: datetime | None = Field(default=None, sa_type=DateTime(timezone=True))
+    created_at: datetime = ts_field()
+    updated_at: datetime = ts_field()

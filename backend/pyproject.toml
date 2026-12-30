@@ -2,7 +2,7 @@
 line-length = 100
 
 [tool.ruff.lint]
-ignore = ["B008", "BLE001"]
+ignore = ["B008", "BLE001", "N999"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

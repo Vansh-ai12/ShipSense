@@ -13,7 +13,7 @@ def replay(topic: str, limit: int = 100) -> int:
         bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP", "localhost:9094"),
         group_id=f"dlq-replay-{topic}", enable_auto_commit=False,
         auto_offset_reset="earliest", consumer_timeout_ms=1000,
-        request_timeout_ms=5000, api_version_auto_timeout_ms=5000,
+        request_timeout_ms=5000, bootstrap_timeout_ms=5000,
     )
     count = 0
     try:

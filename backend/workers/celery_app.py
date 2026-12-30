@@ -10,7 +10,7 @@ app = Celery(
     "shipsense",
     broker=os.getenv("CELERY_BROKER_URL", os.getenv("REDIS_URL", "redis://localhost:6379/1")),
     backend=os.getenv("CELERY_BROKER_URL", os.getenv("REDIS_URL", "redis://localhost:6379/1")),
-    include=["workers.tasks"],
+    include=["workers.tasks", "workers.agent_tasks", "services.notifications"],
 )
 app.conf.update(
     task_acks_late=True,
@@ -18,6 +18,10 @@ app.conf.update(
     broker_connection_timeout=5,
     broker_transport_options={"socket_connect_timeout": 5, "socket_timeout": 5},
     beat_schedule={
+        "process-exception-investigations": {
+            "task": "workers.agent_tasks.process_investigations",
+            "schedule": 10.0,
+        },
         "shipment-sweeps-every-10-seconds": {
             "task": "workers.tasks.run_sweepers",
             "schedule": 10.0,

@@ -119,14 +119,25 @@ def drain_notifications() -> int:
                 continue
             try:
                 if row.channel == "sms":
+                    from services.redis_client import redis_client
+                    from services.simulation import (
+                        is_simulation_shipment,
+                        otp_key,
+                    )
                     provider: NotificationProvider
-                    if os.getenv("APP_ENV", "development") == "development":
-                        provider = ConsoleProvider()
+                    shipment_id = row.payload["shipment_id"]
+                    if is_simulation_shipment(session, UUID(shipment_id)):
+                        code = _decrypt_otp(row.payload["encrypted_code"])
+                        redis_client.set(otp_key(shipment_id), code,
+                                         ex=int(os.getenv("OTP_EXPIRY_SECONDS", "600")))
                     else:
-                        provider = SmsStubProvider()
-                    code = _decrypt_otp(row.payload["encrypted_code"])
-                    provider.send(row.payload["recipient_phone"],
-                                  {"shipment_id": row.payload["shipment_id"], "code": code})
+                        if os.getenv("APP_ENV", "development") == "development":
+                            provider = ConsoleProvider()
+                        else:
+                            provider = SmsStubProvider()
+                        code = _decrypt_otp(row.payload["encrypted_code"])
+                        provider.send(row.payload["recipient_phone"],
+                                      {"shipment_id": shipment_id, "code": code})
                 else:
                     shipment = session.get(Shipment, UUID(row.payload["shipment_id"]))
                     order = session.get(Order, shipment.order_id) if shipment else None

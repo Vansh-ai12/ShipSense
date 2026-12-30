@@ -1,5 +1,19 @@
 # ShipSense
 
+## Operations console
+
+For a local demo, run
+
+```powershell
+python scripts/dev_setup.py
+docker compose up -d --build
+docker compose exec api python scripts.py
+```
+
+Open [the admin console](http://localhost:8000/dashboard) and sign in using
+the credentials in your local `.env`. The [operations guide](docs/operations-console.md)
+explains simulation scenarios, Redis location tracking and admin reviews.
+
 Event-driven shipment dispatch API built with FastAPI, SQLModel, PostgreSQL, Redis, Kafka, and Celery.
 
 ## Architecture
@@ -93,7 +107,11 @@ CI starts PostgreSQL and Redis service containers, runs the migration, lint, typ
 | Delivery | Repeated delivery failure | New OTPs are issued for retry; threshold starts return flow | `test_delivery_failure_retry_then_return` |
 | Authorization | Client or another agent attempts protected work | Admin routes require admin JWT; shipment ownership is checked against agent JWT | `test_client_cannot_call_admin_and_agent_cannot_act_for_other_agent` |
 
-## Future LangGraph integration
+## LangGraph exception agent
 
-The future LangGraph agent can read shipment state and exception history from `shipment`, `track`, and `shipment_exceptions`, and may consume `ShipmentOnHold`, `ShipmentStalled`, `AgentUnreachable`, `PickupFailed`, and `DeliveryFailed` from `shipment-events`. It should request human/admin actions through the existing admin retry, cancel, or force-release routes; it should not update shipment status directly.
+The exception agent consumes lifecycle events, investigates current shipment
+conditions and records recommendations for an admin. Approved dispatch retries
+use the existing guarded dispatch operation. See the
+[exception agent guide](docs/exception-agent.md) for the graph, configuration,
+approval routes and run commands.
 

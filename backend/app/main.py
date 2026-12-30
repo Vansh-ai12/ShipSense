@@ -2,20 +2,24 @@ import logging
 import os
 import re
 import uuid
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 from kafka import KafkaAdminClient
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from sqlalchemy import text
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 import db.models  # noqa: F401
+from app.api.agent_decisions import router as agent_decisions_router
 from app.api.agents import router as agent_router
 from app.api.auth import router as auth_router
 from app.api.delivery import router as delivery_router
+from app.api.operations import router as operations_router
 from app.api.pickup import router as pickup_router
 from app.api.ship import router as ship_router
 from app.api.shipment import admin_router, shipment_router
@@ -24,6 +28,8 @@ from services.observability import configure_logging, request_id_var, shipment_i
 configure_logging()
 logger = logging.getLogger(__name__)
 app = FastAPI()
+dashboard_dir = Path(__file__).resolve().parents[1] / "dashboard"
+app.mount("/dashboard/assets", StaticFiles(directory=dashboard_dir), name="dashboard-assets")
 origins = [value.strip() for value in os.getenv("ALLOWED_ORIGINS", "").split(",") if value.strip()]
 app.add_middleware(CORSMiddleware, allow_origins=origins, allow_credentials=True,
                    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
@@ -43,7 +49,15 @@ async def request_context(request: Request, call_next):
         response.headers["X-Content-Type-Options"] = "nosniff"
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "no-referrer"
-        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        if request.url.path.startswith("/dashboard"):
+            response.headers["Content-Security-Policy"] = (
+                "default-src 'self'; script-src 'self'; style-src 'self'; "
+                "connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'"
+            )
+        else:
+            response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"
+        if request.url.path.startswith("/admin"):
+            response.headers["Cache-Control"] = "no-store"
         return response
     finally:
         shipment_id_var.reset(shipment_token)
@@ -80,6 +94,18 @@ app.include_router(pickup_router, tags=["pickup"])
 app.include_router(delivery_router, tags=["delivery"])
 app.include_router(shipment_router, tags=["shipments"])
 app.include_router(admin_router, prefix="/admin", tags=["admin"])
+app.include_router(agent_decisions_router, prefix="/admin", tags=["agent investigations"])
+app.include_router(operations_router, prefix="/admin", tags=["operations"])
+
+
+@app.get("/", include_in_schema=False)
+def home():
+    return RedirectResponse("/dashboard")
+
+
+@app.get("/dashboard", include_in_schema=False)
+def dashboard():
+    return FileResponse(dashboard_dir / "index.html")
 
 
 @app.get("/healthz")
@@ -106,7 +132,7 @@ def ready():
         checks["redis"] = False
     try:
         kafka = KafkaAdminClient(bootstrap_servers=os.getenv("KAFKA_BOOTSTRAP", "localhost:9094"),
-                                 request_timeout_ms=3000, api_version_auto_timeout_ms=3000)
+                                 request_timeout_ms=3000, bootstrap_timeout_ms=3000)
         kafka.close()
         checks["kafka"] = True
     except Exception:

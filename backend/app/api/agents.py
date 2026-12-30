@@ -8,7 +8,16 @@ from sqlalchemy import update
 from sqlmodel import Session, select
 
 from db.engine import get_session
-from db.models import AgentAvailability, AgentStatus, DeliveryAgent, Role, utc_now
+from db.models import (
+    AgentAvailability,
+    AgentStatus,
+    AssignmentStatus,
+    DeliveryAgent,
+    Role,
+    Shipment,
+    ShipmentAssignment,
+    utc_now,
+)
 from db.schema import AgentLogin, AgentPing
 from services.auth import (
     DUMMY_HASH,
@@ -18,6 +27,7 @@ from services.auth import (
 )
 from services.rate_limit import rate_limit
 from services.redis_client import redis_client as redis
+from services.simulation import is_simulation_shipment
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -74,3 +84,48 @@ def ping(data: AgentPing, agent: DeliveryAgent = Depends(get_current_agent),
             logger.warning("Redis unavailable while recording agent location")
             raise HTTPException(status_code=503, detail="Location service unavailable") from exc
     return {"status": avail.status}
+
+
+@router.get("/agents/me/work")
+def current_work(agent: DeliveryAgent = Depends(get_current_agent),
+                 session: Session = Depends(get_session)):
+    availability = session.exec(select(AgentAvailability).where(
+        AgentAvailability.agent_id == agent.id)).first()
+    if not availability or not availability.current_shipment_id:
+        return {"work": None}
+    assignment = session.exec(select(ShipmentAssignment).where(
+        ShipmentAssignment.agent_id == agent.id,
+        ShipmentAssignment.shipment_id == availability.current_shipment_id,
+        ShipmentAssignment.status.in_([AssignmentStatus.OFFERED, AssignmentStatus.ACCEPTED]),
+    )).first()
+    shipment = session.get(Shipment, availability.current_shipment_id)
+    if not assignment or not shipment:
+        return {"work": None}
+    return {"work": {
+        "assignment_id": str(assignment.id), "shipment_id": str(shipment.id),
+        "assignment_status": assignment.status.value, "status": shipment.status.value,
+        "pickup": {"lat": shipment.pickup_lat, "lng": shipment.pickup_lng},
+        "delivery": {"lat": shipment.delivery_lat, "lng": shipment.delivery_lng},
+        "pickup_attempts": shipment.pickup_attempts,
+        "delivery_attempts": shipment.delivery_attempts,
+        "simulation": is_simulation_shipment(session, shipment.id),
+    }}
+
+
+@router.post("/agents/offline")
+def go_offline(agent: DeliveryAgent = Depends(get_current_agent),
+               session: Session = Depends(get_session)):
+    availability = session.exec(select(AgentAvailability).where(
+        AgentAvailability.agent_id == agent.id).with_for_update()).first()
+    if not availability:
+        return {"status": "OFFLINE"}
+    if availability.current_shipment_id:
+        raise HTTPException(409, "Finish the current assignment before going offline")
+    availability.status = AgentStatus.OFFLINE
+    availability.updated_at = utc_now()
+    session.commit()
+    try:
+        redis.zrem("agents:available", str(agent.id))
+    except RedisError as exc:
+        raise HTTPException(503, "Location service unavailable") from exc
+    return {"status": "OFFLINE"}

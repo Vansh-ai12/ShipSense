@@ -288,6 +288,7 @@ def test_cancel_before_pickup_succeeds_after_pickup_conflicts(auth_headers, clie
 
 
 def test_relay_survives_kafka_down_and_catches_up(auth_headers, client, monkeypatch):
+    auth_headers()
     assert register(client, "test-api-key").status_code == 201
     import workers.outbox_relay as relay
     monkeypatch.setattr(relay, "publish_event", lambda *a, **k: (_ for _ in ()).throw(TimeoutError()))

@@ -123,6 +123,38 @@ services:
       timeout: 3s
       retries: 3
 
+  exception-agent:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment: *backend_env
+    command: ["python", "-m", "workers.exception_agent"]
+    depends_on:
+      api: {condition: service_healthy}
+      kafka: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  simulator:
+    build: ./backend
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      <<: *backend_env
+      SIMULATION_API_URL: http://api:8000
+    command: ["python", "-m", "workers.simulator"]
+    depends_on:
+      api: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import os; os.kill(1, 0)"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
   celery-worker:
     build: ./backend
     restart: unless-stopped

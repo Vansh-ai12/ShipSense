@@ -90,30 +90,10 @@ def cancel_shipment(shipment_id: UUID,
 def retry_dispatch(shipment_id: UUID,
                    admin: User = Depends(require_roles(Role.ADMIN)),
                    session: Session = Depends(get_session)):
-    shipment = session.get(Shipment, shipment_id)
-    if not shipment:
+    if not session.get(Shipment, shipment_id):
         raise HTTPException(404, "Shipment not found")
-    if shipment.status != DeliveryStatus.ON_HOLD:
-        raise HTTPException(409, "Only held shipments can be retried")
-    if not can_transition(DeliveryStatus.ON_HOLD, DeliveryStatus.PICKUP_PENDING):
-        raise HTTPException(409, "Dispatch retry transition is not allowed")
-    changed = session.execute(update(Shipment).where(
-        Shipment.id == shipment_id, Shipment.status == DeliveryStatus.ON_HOLD,
-    ).values(status=DeliveryStatus.PICKUP_PENDING, dispatch_attempts=0,
-             next_dispatch_at=None, hold_reason=None, updated_at=utc_now())).rowcount
-    if not changed:
-        session.rollback()
-        raise HTTPException(409, "Shipment was already updated")
-    session.add(Track(shipment_id=shipment_id, status=DeliveryStatus.PICKUP_PENDING,
-                      note=f"dispatch retry requested by admin {admin.id}"))
-    add_outbox(session, shipment_id, EventType.DISPATCH_RETRY,
-               {"requested_by": str(admin.id)})
-    from db.models import ExceptionStatus, ShipmentException
-    for exception in session.exec(select(ShipmentException).where(
-        ShipmentException.shipment_id == shipment_id,
-        ShipmentException.status == ExceptionStatus.OPEN,
-    )).all():
-        exception.status = ExceptionStatus.RESOLVED
+    from services.dispatch_control import queue_held_dispatch
+    queue_held_dispatch(session, shipment_id, admin.id)
     session.commit()
     return {"status": "dispatch_retry_queued"}
 

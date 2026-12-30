@@ -58,8 +58,9 @@ def _process_valid(group_id: str, topic: str, handlers: dict, msg,
                     insert(ProcessedEvent)
                     .values(event_id=env.event_id, consumer=group_id)
                     .on_conflict_do_nothing()
+                    .returning(ProcessedEvent.event_id)
                 )
-                if result.rowcount == 0:
+                if result.scalar_one_or_none() is None:
                     return
                 handler(env, session)
                 session.commit()
@@ -101,7 +102,7 @@ def run_consumer(group_id: str, topic: str, handlers: dict) -> None:
         enable_auto_commit=False,
         auto_offset_reset="earliest",
         request_timeout_ms=int(os.getenv("KAFKA_REQUEST_TIMEOUT_MS", "5000")),
-        api_version_auto_timeout_ms=int(os.getenv("KAFKA_CONNECT_TIMEOUT_MS", "5000")),
+        bootstrap_timeout_ms=int(os.getenv("KAFKA_CONNECT_TIMEOUT_MS", "5000")),
         consumer_timeout_ms=1000,
     )
     logger.info("%s consuming %s", group_id, topic)
