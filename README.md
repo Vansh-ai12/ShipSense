@@ -1,5 +1,16 @@
 # ShipSense
 
+## Next.js command center
+
+The [frontend](frontend/README.md) contains the admin dashboard, fleet simulator,
+live Redis GEO radar and AI investigation reviews. Run it from `frontend` with
+`npm ci` and `npm run dev` after starting and seeding the backend.
+
+For Vercel, import this GitHub repository and set the **Root Directory** to
+`frontend`. Configure `SHIPSENSE_API_URL` with the public HTTPS URL of the
+FastAPI backend. See the [deployment guide](frontend/README.md#deploy-to-vercel)
+for preview environments and isolated simulation setup.
+
 ## Operations console
 
 For a local demo, run

@@ -12,3 +12,11 @@ __pycache__/
 **/.coverage
 **/htmlcov/
 **/coverage.xml
+
+# Next.js frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.vercel/
+frontend/next-env.d.ts
+frontend/*.tsbuildinfo
