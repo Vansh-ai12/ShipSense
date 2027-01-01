@@ -25,6 +25,7 @@ def main() -> None:
         "EXCEPTION_AGENT_RECHECK_SECONDS": "10",
         "RATE_LIMIT_LOGIN": "120/minute",
         "RATE_LIMIT_REGISTER": "240/minute",
+        "RATE_LIMIT_OTP": "240/minute",
     }
     lines = (ROOT / ".env.example").read_text(encoding="utf-8").splitlines()
     result = []

@@ -14,7 +14,8 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlmodel import Session, select
 
 from db.engine import engine
-from db.models import Client, Notification, Order, Shipment, utc_now
+from db.models import Client, DeliveryStatus, Notification, Order, Shipment, utc_now
+from services.generator import verify_code
 from workers.celery_app import app
 
 logger = logging.getLogger(__name__)
@@ -128,6 +129,17 @@ def drain_notifications() -> int:
                     shipment_id = row.payload["shipment_id"]
                     if is_simulation_shipment(session, UUID(shipment_id)):
                         code = _decrypt_otp(row.payload["encrypted_code"])
+                        shipment = session.exec(select(Shipment).where(
+                            Shipment.id == UUID(shipment_id)).with_for_update()
+                            .execution_options(populate_existing=True)).first()
+                        if (not shipment or shipment.status != DeliveryStatus.OUT_FOR_DELIVERY
+                                or not shipment.delivery_code_hash
+                                or not shipment.delivery_code_expires_at
+                                or shipment.delivery_code_expires_at <= utc_now()
+                                or not verify_code(code, shipment_id, shipment.delivery_code_hash)):
+                            row.status = "superseded"
+                            session.commit()
+                            continue
                         redis_client.set(otp_key(shipment_id), code,
                                          ex=int(os.getenv("OTP_EXPIRY_SECONDS", "600")))
                     else:

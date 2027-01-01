@@ -1,4 +1,5 @@
 """Exercise an isolated, disposable Compose project without using the local .env."""
+import json
 import os
 import re
 import secrets
@@ -51,6 +52,7 @@ def main() -> None:
         "EXCEPTION_AGENT_RECHECK_SECONDS": "3", "EXCEPTION_AGENT_MAX_CHECKS": "30",
         "EXCEPTION_AGENT_LLM_ENABLED": "false", "RATE_LIMIT_LOGIN": "120/minute",
         "RATE_LIMIT_REGISTER": "240/minute",
+        "RATE_LIMIT_OTP": "240/minute",
     }
     with tempfile.TemporaryDirectory(prefix=project) as directory:
         temp = Path(directory)
@@ -138,7 +140,23 @@ def main() -> None:
                 overview = get("/admin/ops/overview")
                 if not overview["redis_online"] or not overview["events"]:
                     raise RuntimeError("Redis or event stream missing")
+                studio = wait_for(lambda: get("/admin/studio/snapshot"),
+                                  "simulation studio")
+                if studio["pipeline"]["published"] == 0 or not studio["agents"]:
+                    raise RuntimeError("Studio pipeline or synthetic fleet missing")
+                wait_for(lambda: all(worker["online"] for worker in
+                                    get("/admin/studio/snapshot")["workers"]),
+                         "worker heartbeats")
+                response = client.post("/admin/studio/chat-stream", headers=headers,
+                                       json={"question": "Summarize the ecosystem"})
+                response.raise_for_status()
+                messages = [json.loads(line) for line in response.text.splitlines()]
+                if not messages or messages[-1]["type"] != "complete":
+                    raise RuntimeError("Studio chat did not complete")
+                if len(messages[-1]["trace"]) != 5:
+                    raise RuntimeError("Studio chat specialists did not run")
                 print("Redis, events, LangGraph approval and recovered delivery verified", flush=True)
+                print("Studio counters, seven worker heartbeats and streamed chat verified", flush=True)
             run_pytest()
         finally:
             run("down", "--volumes", "--remove-orphans", timeout=180)

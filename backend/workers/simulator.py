@@ -40,7 +40,9 @@ class SimAgent:
     lng: float
     token: str = ""
     silent_until: float = 0
+    silent_for: str = ""
     marked_offline: bool = False
+    otp_wait_since: float = 0
 
 
 def seed() -> list[SimAgent]:
@@ -99,6 +101,8 @@ def tick_agent(client: httpx.Client, agent: SimAgent, scenario: str) -> None:
     if time.time() < agent.silent_until:
         return
     work = request(client, agent, "GET", "/agents/me/work")["work"]
+    if not work or work["status"] != "out_for_delivery":
+        agent.otp_wait_since = 0
     if work and not work["simulation"]:
         # Never act on a non-simulation shipment.
         return
@@ -107,7 +111,9 @@ def tick_agent(client: httpx.Client, agent: SimAgent, scenario: str) -> None:
             request(client, agent, "POST", "/agents/offline")
             agent.marked_offline = True
         return
-    if scenario == "offline" and work and work["status"] == "agent_assigned" and not agent.silent_until:
+    if (scenario == "offline" and work and work["status"] == "agent_assigned"
+            and agent.silent_for != work["shipment_id"]):
+        agent.silent_for = work["shipment_id"]
         agent.silent_until = time.time() + int(os.getenv("AGENT_OFFLINE_SECONDS", "300")) + 10
         return
     agent.marked_offline = False
@@ -147,8 +153,25 @@ def tick_agent(client: httpx.Client, agent: SimAgent, scenario: str) -> None:
         else:
             code = redis.get(otp_key(sid))
             if code:
-                request(client, agent, "POST", f"{path}/deliver", json={"code": code})
-                redis.delete(otp_key(sid))
+                agent.otp_wait_since = 0
+                try:
+                    request(client, agent, "POST", f"{path}/deliver", json={"code": code})
+                except httpx.HTTPStatusError as exc:
+                    if exc.response.status_code not in {403, 423}:
+                        raise
+                    redis.delete(otp_key(sid))
+                    request(client, agent, "POST", f"{path}/delivery-failed",
+                            json={"reason": "other"})
+                else:
+                    redis.delete(otp_key(sid))
+            else:
+                # Allow the asynchronous notification worker to publish a fresh code.
+                if not agent.otp_wait_since:
+                    agent.otp_wait_since = time.monotonic()
+                elif time.monotonic() - agent.otp_wait_since >= 30:
+                    request(client, agent, "POST", f"{path}/delivery-failed",
+                            json={"reason": "other"})
+                    agent.otp_wait_since = 0
     elif work["status"] == "return_initiated" and move(agent, work["pickup"]):
         request(client, agent, "POST", f"{path}/return")
 
@@ -215,4 +238,7 @@ def main() -> None:
 
 
 if __name__ == "__main__":
-    main()
+    from services.worker_heartbeat import worker_heartbeat
+
+    with worker_heartbeat("simulator"):
+        main()

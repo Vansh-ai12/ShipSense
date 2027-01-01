@@ -114,4 +114,7 @@ def loop():
 
 
 if __name__ == "__main__":
-    loop()
+    from services.worker_heartbeat import worker_heartbeat
+
+    with worker_heartbeat("outbox-relay"):
+        loop()

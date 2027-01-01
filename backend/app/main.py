@@ -23,6 +23,7 @@ from app.api.operations import router as operations_router
 from app.api.pickup import router as pickup_router
 from app.api.ship import router as ship_router
 from app.api.shipment import admin_router, shipment_router
+from app.api.studio import router as studio_router
 from services.observability import configure_logging, request_id_var, shipment_id_var
 
 configure_logging()
@@ -96,6 +97,7 @@ app.include_router(shipment_router, tags=["shipments"])
 app.include_router(admin_router, prefix="/admin", tags=["admin"])
 app.include_router(agent_decisions_router, prefix="/admin", tags=["agent investigations"])
 app.include_router(operations_router, prefix="/admin", tags=["operations"])
+app.include_router(studio_router, prefix="/admin/studio", tags=["simulation studio"])
 
 
 @app.get("/", include_in_schema=False)

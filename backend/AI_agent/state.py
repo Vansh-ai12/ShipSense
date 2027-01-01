@@ -15,3 +15,4 @@ class InvestigationState(TypedDict, total=False):
     evidence: list[str]
     action: str
     reason: str
+    workflow_steps: list[dict[str, str]]

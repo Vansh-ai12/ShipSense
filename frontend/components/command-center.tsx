@@ -2,6 +2,7 @@
 
 import { Activity, ArrowRight, Bot, Boxes, ChevronRight, CircleHelp, Command, FlaskConical, LayoutDashboard, LogOut, Menu, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { BrandMark, Reactor } from "@/components/reactor";
 import { InvestigationsPage, OverviewPage, ShipmentsPage, SimulationPage } from "@/components/pages";
 import type { Investigation, Overview, Scenario, ShipmentDetail } from "@/lib/types";
@@ -18,20 +19,20 @@ function currentPage(): Page {
   const value = window.location.hash.slice(1);
   return nav.some(n => n.id === value) ? value as Page : "overview";
 }
-class ApiError extends Error {
+export class ApiError extends Error {
   status: number;
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
-async function request<T>(url: string, options?: RequestInit): Promise<T> {
+export async function request<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, { ...options, cache: "no-store", headers: { "Content-Type": "application/json", ...options?.headers } });
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new ApiError(response.status, typeof data.detail === "string" ? data.detail :
     typeof data.message === "string" ? data.message : "Request failed.");
   return data as T;
 }
-const message = (e: unknown) => e instanceof Error ? e.message : "Something went wrong.";
+export const message = (e: unknown) => e instanceof Error ? e.message : "Something went wrong.";
 
-function SignIn({ onLogin }: { onLogin: (email: string, password: string) => Promise<void> }) {
+export function SignIn({ onLogin }: { onLogin: (email: string, password: string) => Promise<void> }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -63,6 +64,7 @@ function SignIn({ onLogin }: { onLogin: (email: string, password: string) => Pro
 }
 
 export function CommandCenter() {
+  const router = useRouter();
   const [auth, setAuth] = useState<"checking" | "signed-in" | "signed-out">("checking");
   const [page, setPage] = useState<Page>("overview");
   const [data, setData] = useState<Overview | null>(null);
@@ -123,6 +125,7 @@ export function CommandCenter() {
 
   function go(next: string) {
     if (!nav.some(n => n.id === next)) return;
+    if (next === "simulation") { router.push("/simulation"); return; }
     setPage(next as Page); setMenu(false); setNotice("");
     if (window.location.hash !== "#" + next) window.history.pushState(null, "", "#" + next);
   }
@@ -173,7 +176,7 @@ export function CommandCenter() {
       <div className="side-brand"><BrandMark /><div><strong>ShipSense</strong><small>OPERATIONS</small></div>
         <button className="mobile-close icon-button" aria-label="Close navigation" onClick={() => setMenu(false)}><X size={19} /></button></div>
       <div className="side-label">Workspace</div>
-      <nav aria-label="Operations navigation">{nav.map(n => <a key={n.id} href={"#" + n.id} className={page === n.id ? "nav-active" : ""} aria-current={page === n.id ? "page" : undefined} onClick={e => { e.preventDefault(); go(n.id); }}>
+      <nav aria-label="Operations navigation">{nav.map(n => <a key={n.id} href={n.id === "simulation" ? "/simulation" : "#" + n.id} className={page === n.id ? "nav-active" : ""} aria-current={page === n.id ? "page" : undefined} onClick={e => { if (n.id !== "simulation") { e.preventDefault(); go(n.id); } }}>
         <n.icon size={19} /><span>{n.label}</span>{n.id === "investigations" && !!data?.reviews_pending ? <b className="nav-count">{data.reviews_pending}</b> : <small>{n.code}</small>}
       </a>)}</nav>
       <div className="side-bottom"><div className="side-label">System status</div>

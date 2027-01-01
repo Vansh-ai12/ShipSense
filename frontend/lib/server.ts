@@ -28,10 +28,10 @@ export function problem(status: number, detail: string) {
   return NextResponse.json({ detail }, { status, headers: { "Cache-Control": "no-store" } });
 }
 
-export async function callApi(path: string, init: RequestInit = {}) {
+export async function callApi(path: string, init: RequestInit = {}, timeoutMs = 12000) {
   const base = apiBase();
   if (!base) throw new Error("ShipSense API is not configured.");
-  return fetch(base + path, { ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(12000) });
+  return fetch(base + path, { ...init, cache: "no-store", redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
 }
 
 export function sessionOptions() {

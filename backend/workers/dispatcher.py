@@ -150,5 +150,8 @@ def main():
 
 
 if __name__ == "__main__":
+    from services.worker_heartbeat import worker_heartbeat
+
     logging.basicConfig(level=logging.INFO)
-    main()
+    with worker_heartbeat("dispatcher"):
+        main()

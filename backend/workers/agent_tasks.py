@@ -35,7 +35,8 @@ def run_investigation(investigation_id: UUID) -> None:
             job.reason = result["reason"]
             job.exception_id = result.get("exception_id") or None
             job.evidence = {"requested_exception_type": requested_type,
-                            "facts": result.get("evidence", [])}
+                            "facts": result.get("evidence", []),
+                            "workflow_steps": result.get("workflow_steps", [])}
             job.last_error = None
             if job.action == "retry_dispatch":
                 job.status = "awaiting_approval"
