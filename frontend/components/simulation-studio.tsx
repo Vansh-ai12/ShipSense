@@ -105,6 +105,9 @@ export function SimulationStudio() {
         const last = prior[prior.length - 1];
         if (!last || last[0] !== point[0] || last[1] !== point[1]) next[a.id] = [...prior, point].slice(-16);
       });
+      if (!hasSnapshot.current && missions.some(m => m.id === result.simulation.scenario)) {
+        setMission(result.simulation.scenario as Scenario);
+      }
       trailRef.current = next; setTrails(next); setData(result); hasSnapshot.current = true;
       setOnline(true); setAuth("in");
     } catch (err) {
@@ -131,6 +134,7 @@ export function SimulationStudio() {
   async function login(email: string, password: string) {
     await request("/api/session", { method: "POST", body: JSON.stringify({ email, password }) });
     const result = await request<StudioSnapshot>("/api/backend/studio/snapshot");
+    if (missions.some(m => m.id === result.simulation.scenario)) setMission(result.simulation.scenario as Scenario);
     setData(result); hasSnapshot.current = true; setOnline(true); setAuth("in"); setNotice("");
   }
   async function control(action: "start" | "pause" | "batch") {
@@ -208,7 +212,7 @@ export function SimulationStudio() {
       </section>
       {notice && <div className="notice studio-notice" role="status"><CircleAlert size={16} /><span>{notice}</span><button onClick={() => setNotice("")}>Dismiss</button></div>}
       <section className="mission-controls">
-        <div className="control-title"><span className="control-icon"><FlaskConical size={20} /></span><div><strong>Mission controls</strong><small>{!ready ? "Simulator offline" : data.simulation.running ? "Simulation running" : "Simulation paused"}</small></div></div>
+        <div className="control-title"><span className="control-icon"><FlaskConical size={20} /></span><div><strong>Mission controls</strong><small>{!ready ? "Simulator offline" : data.simulation.running ? "Running · " + pretty(data.simulation.scenario) : "Simulation paused"}</small></div></div>
         <label>Scenario<select value={mission} onChange={e => setMission(e.target.value as Scenario)}>{missions.map(m => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>
         <label>Batch size<input type="number" min="1" max="50" value={count} onChange={e => setCount(Number(e.target.value))} /></label>
         <div className="control-actions"><button className="studio-primary" disabled={!ready || busy || !data.simulation.running && !validCount} onClick={() => void control("start")}><Play size={15} /> {data.simulation.running ? "Apply scenario" : "Launch mission"}</button>
