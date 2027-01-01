@@ -1,12 +1,14 @@
 "use client";
 
-import { Activity, ArrowRight, Bot, Boxes, ChevronRight, CircleHelp, Command, FlaskConical, LayoutDashboard, LogOut, Menu, RefreshCw, ShieldCheck, X } from "lucide-react";
+import { Activity, Bot, Boxes, ChevronRight, CircleHelp, Command, FlaskConical, LayoutDashboard, LogOut, Menu, RefreshCw, ShieldCheck, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BrandMark, Reactor } from "@/components/reactor";
-import { InvestigationsPage, OverviewPage, ShipmentsPage, SimulationPage } from "@/components/pages";
-import type { Investigation, Overview, Scenario, ShipmentDetail } from "@/lib/types";
+import { BrandMark } from "@/components/reactor";
+import { InvestigationsPage, OverviewPage, ShipmentsPage } from "@/components/pages";
+import type { Investigation, Overview, ShipmentDetail } from "@/lib/types";
 import { time } from "@/lib/types";
+import { ApiError, message, request } from "@/lib/client";
+import { SignIn } from "@/components/sign-in";
 
 type Page = "overview" | "shipments" | "simulation" | "investigations";
 const nav: { id: Page; label: string; icon: typeof Activity; code: string }[] = [
@@ -19,51 +21,7 @@ function currentPage(): Page {
   const value = window.location.hash.slice(1);
   return nav.some(n => n.id === value) ? value as Page : "overview";
 }
-export class ApiError extends Error {
-  status: number;
-  constructor(status: number, message: string) { super(message); this.status = status; }
-}
-export async function request<T>(url: string, options?: RequestInit): Promise<T> {
-  const response = await fetch(url, { ...options, cache: "no-store", headers: { "Content-Type": "application/json", ...options?.headers } });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new ApiError(response.status, typeof data.detail === "string" ? data.detail :
-    typeof data.message === "string" ? data.message : "Request failed.");
-  return data as T;
-}
-export const message = (e: unknown) => e instanceof Error ? e.message : "Something went wrong.";
-
-export function SignIn({ onLogin }: { onLogin: (email: string, password: string) => Promise<void> }) {
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  return <main className="login-screen">
-    <div className="login-brand"><BrandMark /><span>ShipSense</span><small>OPERATIONS</small></div>
-    <div className="login-layout">
-      <section className="login-art"><div className="eyebrow"><span className="tiny-line" />Dispatch intelligence</div>
-        <h1>Command the<br />delivery network<span className="title-period">.</span></h1>
-        <p>Secure access to fleet telemetry, simulation controls and AI-assisted operations.</p>
-        <Reactor /><span className="login-art-label">SHIP / SENSE &nbsp; · &nbsp; CORE 01</span>
-      </section>
-      <section className="login-card"><div className="login-lock"><ShieldCheck size={24} /></div>
-        <div className="eyebrow">Restricted access</div><h2>Admin sign in</h2>
-        <p>Authenticate to enter the operations console.</p>
-        <form onSubmit={async e => {
-          e.preventDefault(); setBusy(true); setError("");
-          try { await onLogin(email, password); setPassword(""); } catch (err) { setError(message(err)); } finally { setBusy(false); }
-        }}>
-          <label>Email address<input type="email" autoComplete="username" required value={email} onChange={e => setEmail(e.target.value)} placeholder="admin@example.com" /></label>
-          <label>Password<input type="password" autoComplete="current-password" required value={password} onChange={e => setPassword(e.target.value)} placeholder="Enter your password" /></label>
-          {error && <div className="notice error" role="alert">{error}</div>}
-          <button className="primary-button login-submit" disabled={busy}>{busy ? "Authenticating…" : "Enter command center"} <ArrowRight size={17} /></button>
-        </form>
-        <div className="login-foot"><ShieldCheck size={14} /> Admin role required</div>
-      </section>
-    </div>
-  </main>;
-}
-
-export function CommandCenter() {
+export function CommandCenter({ simulationUrl = "/simulation" }: { simulationUrl?: string }) {
   const router = useRouter();
   const [auth, setAuth] = useState<"checking" | "signed-in" | "signed-out">("checking");
   const [page, setPage] = useState<Page>("overview");
@@ -97,10 +55,10 @@ export function CommandCenter() {
   }, []);
 
   useEffect(() => {
-    const handle = () => { setPage(currentPage()); setMenu(false); };
+    const handle = () => { const next = currentPage(); if (next === "simulation") { router.push(simulationUrl); return; } setPage(next); setMenu(false); };
     handle(); window.addEventListener("hashchange", handle);
     return () => window.removeEventListener("hashchange", handle);
-  }, []);
+  }, [router, simulationUrl]);
 
   const refresh = useCallback(async () => {
     if (inFlight.current) return;
@@ -125,7 +83,7 @@ export function CommandCenter() {
 
   function go(next: string) {
     if (!nav.some(n => n.id === next)) return;
-    if (next === "simulation") { router.push("/simulation"); return; }
+    if (next === "simulation") { router.push(simulationUrl); return; }
     setPage(next as Page); setMenu(false); setNotice("");
     if (window.location.hash !== "#" + next) window.history.pushState(null, "", "#" + next);
   }
@@ -149,15 +107,6 @@ export function CommandCenter() {
       else setNotice(message(err));
     } finally { if (sequence === detailRequest.current) setDetailLoading(false); }
   }
-  async function control(action: "start" | "pause" | "batch", scenario: Scenario, count: number) {
-    setBusy(true); setNotice("");
-    try {
-      await request("/api/backend/simulation/control", { method: "POST", body: JSON.stringify({ action, scenario, count }) });
-      setNotice(action === "pause" ? "Simulation paused." : action === "start" ? "Simulation started with the selected scenario." : "Batch queued for the simulator.");
-      await refresh();
-    } catch (err) { if (err instanceof ApiError && err.status === 401) reset(); else setNotice(message(err)); }
-    finally { setBusy(false); }
-  }
   async function review(id: string, action: "approve" | "reject") {
     if (!window.confirm(action === "approve" ? "Recheck conditions and queue this dispatch retry?" : "Reject this recommendation?")) return;
     setBusy(true); setNotice("");
@@ -176,7 +125,7 @@ export function CommandCenter() {
       <div className="side-brand"><BrandMark /><div><strong>ShipSense</strong><small>OPERATIONS</small></div>
         <button className="mobile-close icon-button" aria-label="Close navigation" onClick={() => setMenu(false)}><X size={19} /></button></div>
       <div className="side-label">Workspace</div>
-      <nav aria-label="Operations navigation">{nav.map(n => <a key={n.id} href={n.id === "simulation" ? "/simulation" : "#" + n.id} className={page === n.id ? "nav-active" : ""} aria-current={page === n.id ? "page" : undefined} onClick={e => { if (n.id !== "simulation") { e.preventDefault(); go(n.id); } }}>
+      <nav aria-label="Operations navigation">{nav.map(n => <a key={n.id} href={n.id === "simulation" ? simulationUrl : "#" + n.id} className={page === n.id ? "nav-active" : ""} aria-current={page === n.id ? "page" : undefined} onClick={e => { if (n.id !== "simulation") { e.preventDefault(); go(n.id); } }}>
         <n.icon size={19} /><span>{n.label}</span>{n.id === "investigations" && !!data?.reviews_pending ? <b className="nav-count">{data.reviews_pending}</b> : <small>{n.code}</small>}
       </a>)}</nav>
       <div className="side-bottom"><div className="side-label">System status</div>
@@ -196,7 +145,6 @@ export function CommandCenter() {
         {notice && <div className="notice" role="status"><CircleHelp size={17} /><span>{notice}</span><button aria-label="Dismiss message" onClick={() => setNotice("")}><X size={16} /></button></div>}
         {data && page === "overview" && <OverviewPage data={data} go={go} openShipment={id => void openShipment(id)} />}
         {data && page === "shipments" && <ShipmentsPage data={data} open={id => void openShipment(id)} detail={detail} loading={detailLoading} close={() => { setDetail(null); detailRequest.current++; setDetailLoading(false); }} />}
-        {data && page === "simulation" && <SimulationPage data={data} send={(a, s, n) => void control(a, s, n)} busy={busy} />}
         {data && page === "investigations" && <InvestigationsPage jobs={jobs} review={(id, a) => void review(id, a)} busy={busy} />}
         <footer className="content-footer"><span>SHIPSENSE / COMMAND CENTER</span><span>{updated ? "Last sync " + time(updated.toISOString()) : "Awaiting sync"}</span></footer>
       </main>

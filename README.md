@@ -2,14 +2,17 @@
 
 ## Next.js command center
 
-The [frontend](frontend/README.md) contains the admin dashboard, fleet simulator,
-live Redis GEO radar and AI investigation reviews. Run it from `frontend` with
-`npm ci` and `npm run dev` after starting and seeding the backend.
+The [admin frontend](frontend/README.md) contains shipment operations and AI
+reviews. The [simulation frontend](simulation-frontend/README.md) is a separate
+Next.js application for the synthetic fleet, live telemetry and chat coordinator.
+They run locally on ports 3000 and 3001.
 
 For Vercel, import this GitHub repository and set the **Root Directory** to
 `frontend`. Configure `SHIPSENSE_API_URL` with the public HTTPS URL of the
-FastAPI backend. See the [deployment guide](frontend/README.md#deploy-to-vercel)
-for preview environments and isolated simulation setup.
+FastAPI backend. See the [deployment guide](docs/simulation-demo.md)
+for setup. Deploy a second Vercel project with Root Directory set to
+`simulation-frontend`. The [demonstration guide](docs/simulation-demo.md)
+explains both deployments and the simulation-to-admin approval workflow.
 
 ## Operations console
 

@@ -20,3 +20,9 @@ frontend/out/
 frontend/.vercel/
 frontend/next-env.d.ts
 frontend/*.tsbuildinfo
+simulation-frontend/node_modules/
+simulation-frontend/.next/
+simulation-frontend/out/
+simulation-frontend/.vercel/
+simulation-frontend/next-env.d.ts
+simulation-frontend/*.tsbuildinfo

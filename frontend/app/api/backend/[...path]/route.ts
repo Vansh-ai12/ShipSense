@@ -8,10 +8,10 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function proxy(request: NextRequest, context: Context, method: "GET" | "POST") {
   const { path } = await context.params;
   const route = path.join("/");
-  const readAllowed = route === "ops/overview" || route === "studio/snapshot" || route === "agent-investigations" ||
+  const readAllowed = route === "ops/overview" || route === "agent-investigations" ||
     (path.length === 3 && path[0] === "ops" && path[1] === "shipments" && uuid.test(path[2])) ||
     (path.length === 2 && path[0] === "agent-investigations" && uuid.test(path[1]));
-  const writeAllowed = route === "simulation/control" || route === "studio/chat" || route === "studio/chat-stream" ||
+  const writeAllowed =
     (path.length === 3 && path[0] === "agent-investigations" && uuid.test(path[1]) &&
       ["approve", "reject"].includes(path[2]));
   if (method === "GET" ? !readAllowed : !writeAllowed) return problem(404, "Unknown operation.");

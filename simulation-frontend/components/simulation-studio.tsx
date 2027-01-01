@@ -3,7 +3,8 @@
 import { Activity, ArrowLeft, ArrowRight, Bot, Boxes, CircleAlert, Cpu, FlaskConical, GitBranch, Layers3, LocateFixed, MessageSquare, Pause, Play, Radio, Send, ShieldCheck, Sparkles, Truck, Workflow } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ApiError, message, request, SignIn } from "@/components/command-center";
+import { ApiError, message, request } from "@/lib/client";
+import { SignIn } from "@/components/sign-in";
 import { BrandMark } from "@/components/reactor";
 import { CityMap, project } from "@/components/city-map";
 import { DistributedTopology } from "@/components/distributed-topology";
@@ -75,7 +76,7 @@ function ChatPanel({ messages, send, thinking, mode, clear, progress }: { messag
   </section>;
 }
 
-export function SimulationStudio() {
+export function SimulationStudio({ adminUrl = "/" }: { adminUrl?: string }) {
   const [auth, setAuth] = useState<"checking" | "in" | "out" | "unavailable">("checking");
   const [data, setData] = useState<StudioSnapshot | null>(null);
   const [trails, setTrails] = useState<Record<string, [number, number][]>>({});
@@ -195,7 +196,7 @@ export function SimulationStudio() {
   if (auth === "out") return <><SignIn onLogin={login} />{notice && <div className="login-notice" role="alert">{notice}</div>}</>;
   if (auth === "unavailable") return <div className="studio-unavailable"><BrandMark /><h1>Studio unavailable</h1>
     <p>{notice}</p><p>Check that the connected demo backend has simulation enabled and the latest studio update.</p>
-    <div className="control-actions"><button className="studio-primary" onClick={() => void load()}>Try again</button><Link href="/" className="studio-secondary">Admin console</Link></div></div>;
+    <div className="control-actions"><button className="studio-primary" onClick={() => void load()}>Try again</button><Link href={adminUrl} className="studio-secondary">Admin console</Link></div></div>;
   if (!data) return null;
   const ready = data.simulation.online && online;
   const validCount = Number.isInteger(count) && count >= 1 && count <= 50;
@@ -203,7 +204,7 @@ export function SimulationStudio() {
   return <div className="studio-shell">
     <header className="studio-top"><Link className="studio-brand" href="/"><BrandMark /><span>ShipSense<small>Simulation studio</small></span></Link>
       <div className="studio-top-actions"><span className="studio-chip"><i className={"pulse-dot " + (!online ? "dim" : "")} />{online ? "API linked" : "Link interrupted"}</span>
-        <Link href="/" className="studio-back"><ArrowLeft size={15} /> Admin console</Link></div></header>
+        <Link href={adminUrl} className="studio-back"><ArrowLeft size={15} /> Admin console</Link></div></header>
     <main className="studio-main">
       <section className="studio-hero"><div className="studio-hero-grid" /><div className="studio-hero-copy">
         <div className="studio-kicker"><span className="tiny-line" /> Distributed operations / Lab 03</div>
@@ -244,7 +245,7 @@ export function SimulationStudio() {
                 <ol>{job.evidence.workflow_steps.map((step,i) => <li key={i}><b>{pretty(step.node)}</b><span>{step.summary}</span></li>)}</ol></details> : null}
             </div><small>{pretty(job.status)}</small></div>)}</div> :
             <p className="studio-muted">No simulation exceptions have triggered an investigation yet. Try the mixed or no-nearby-agents scenario.</p>}
-          <Link href="/#investigations" className="studio-review-link">Open admin review <ArrowRight size={14} /></Link>
+          <Link href={adminUrl.replace(/\/$/, "") + "/#investigations"} className="studio-review-link">Open admin review <ArrowRight size={14} /></Link>
         </section>
       </div><ChatPanel messages={messages} send={text => void send(text)} thinking={thinking} mode={data.chat_mode} clear={() => setMessages([])} progress={progress} /></div>
       <WorkflowView trace={thinking ? progress : trace} thinking={thinking} />
